@@ -4,9 +4,9 @@ set -uo pipefail
 
 mkdir -p ~/.config/attic
 cat <<EOF > ~/.config/attic/config.toml
-default-server = "public"
+default-server = "$ATTIC_CACHE"
 
-[servers.public]
-endpoint = "http://192.168.102.136:9200"
+[servers.$ATTIC_CACHE]
+endpoint = "http://diepenheim:9200"
 token = "$ATTIC_AUTH_TOKEN"
 EOF
