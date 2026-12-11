@@ -95,7 +95,7 @@ library
     deepseq >=1.4.1 && <1.6,
     extra >=1.6.17 && <1.9,
     hashable >=1.4.1 && <1.6,
-    hedgehog >=1.0.3 && <1.6,
+    hedgehog >=1.0.3 && <1.8,
     lifted-async <0.12,
     monad-control <1.1,
     mtl >=2.3.1 && <2.4,
