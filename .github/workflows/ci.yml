@@ -17,6 +17,9 @@ jobs:
     name: Stack tests
     runs-on: self-hosted
     steps:
+      - id: alt_secrets
+        run: get-secrets
+
       - name: Checkout
         uses: actions/checkout@v6
 
@@ -74,6 +77,9 @@ jobs:
       clash_version: ${{ matrix.clash }}
 
     steps:
+      - id: alt_secrets
+        run: get-secrets
+
       - name: Checkout
         uses: actions/checkout@v6
 
@@ -145,9 +151,40 @@ jobs:
     strategy:
       matrix:
         ghc-version: [ "ghc9124", "ghc9103", "ghc984", "ghc967" ]
+    env:
+      ATTIC_CACHE: |-
+       ${{ case(
+         github.event.pull_request.head.repo.full_name != github.repository,
+           'fork-pr',
+         'public'
+       ) }}
+
     steps:
+      - id: alt_secrets
+        run: get-secrets ATTIC_AUTH_TOKEN
+
       - name: Checkout
         uses: actions/checkout@v6
+
+      - name: Install cache for fork PR's
+        if: github.event.pull_request.head.repo.full_name != github.repository
+        run: .ci/nix_add_fork_pr_cache.sh
+
+      - name: >-
+          Authenticate cache
+          ${{ case(
+            github.event.pull_request.head.repo.full_name != github.repository,
+              'for fork PR''s',
+            ''
+          ) }}
+        env:
+          ATTIC_AUTH_TOKEN: |-
+            ${{ case(
+              github.event.pull_request.head.repo.full_name != github.repository,
+                steps.alt_secrets.outputs.ATTIC_AUTH_TOKEN,
+              secrets.ATTIC_AUTH_TOKEN
+            ) }}
+        run: .ci/attic-auth.sh
 
       - name: Build & test
         run: |
@@ -156,22 +193,23 @@ jobs:
           nix build -L .#${{ matrix.ghc-version }}.clash-protocols
 
         # Pushes the binaries to the local network
-        # url: http://192.168.102.136:9200/public
-        # public key: public:Wne+du2QhXD0O30YJ93NxG8xJRdfHvFQgKU0XVgENsg=
+        # For PR's originating from this repository, that's:
+        #   url: http://192.168.102.136:9200/public
+        #   public key: public:Wne+du2QhXD0O30YJ93NxG8xJRdfHvFQgKU0XVgENsg=
+        # For fork PR's, that's:
+        #   url: http://192.168.102.136:9200/fork-pr
+        #   public key: fork-pr:c/DC67RNFrg29tydCbZlUzSPNURZranTk4N0UHFbzBk=
       - name: Push package to cache
-        env:
-          ATTIC_AUTH_TOKEN: ${{ secrets.ATTIC_SECRET }}
         run: |
-          .ci/attic-auth.sh
-          attic push public $(nix path-info .#${{ matrix.ghc-version }}.clash-protocols-base)
-          attic push public $(nix path-info .#${{ matrix.ghc-version }}.clash-protocols)
+          attic push "$ATTIC_CACHE" $(nix path-info .#${{ matrix.ghc-version }}.clash-protocols-base)
+          attic push "$ATTIC_CACHE" $(nix path-info .#${{ matrix.ghc-version }}.clash-protocols)
 
       - name: Push package to cachix
-        if: github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           # Having the variable be named `CACHIX_AUTH_TOKEN` authenticates cachix
           # https://docs.cachix.org/getting-started#authenticating
-          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_SECRET }}
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
         run: |
           nix path-info .#${{ matrix.ghc-version }}.clash-protocols-base | cachix push clash-lang
           nix path-info .#${{ matrix.ghc-version }}.clash-protocols | cachix push clash-lang
@@ -182,12 +220,43 @@ jobs:
     strategy:
       matrix:
         ghc-version: [ "ghc9124", "ghc9103", "ghc984", "ghc967" ]
+    env:
+      ATTIC_CACHE: |-
+       ${{ case(
+         github.event.pull_request.head.repo.full_name != github.repository,
+           'fork-pr',
+         'public'
+       ) }}
+
     steps:
         # There's no need to configure Nix, the dockerfile handling the GHA has it done for us!
         # If dependencies are already cached, we can simply reuse them!
 
+      - id: alt_secrets
+        run: get-secrets ATTIC_AUTH_TOKEN
+
       - name: Checkout
         uses: actions/checkout@v6
+
+      - name: Install cache for fork PR's
+        if: github.event.pull_request.head.repo.full_name != github.repository
+        run: .ci/nix_add_fork_pr_cache.sh
+
+      - name: >-
+          Authenticate cache
+          ${{ case(
+            github.event.pull_request.head.repo.full_name != github.repository,
+              'for fork PR''s',
+            ''
+          ) }}
+        env:
+          ATTIC_AUTH_TOKEN: |-
+            ${{ case(
+              github.event.pull_request.head.repo.full_name != github.repository,
+                steps.alt_secrets.outputs.ATTIC_AUTH_TOKEN,
+              secrets.ATTIC_AUTH_TOKEN
+            ) }}
+        run: .ci/attic-auth.sh
 
       - name: Build devshell
         run: |
@@ -196,22 +265,23 @@ jobs:
           nix build -L .#devShells.x86_64-linux.${{ matrix.ghc-version }}-full
 
         # Pushes the binaries to the local network
-        # url: http://192.168.102.136:9200/public
-        # public key: public:Wne+du2QhXD0O30YJ93NxG8xJRdfHvFQgKU0XVgENsg=
+        # For PR's originating from this repository, that's:
+        #   url: http://192.168.102.136:9200/public
+        #   public key: public:Wne+du2QhXD0O30YJ93NxG8xJRdfHvFQgKU0XVgENsg=
+        # For fork PR's, that's:
+        #   url: http://192.168.102.136:9200/fork-pr
+        #   public key: fork-pr:c/DC67RNFrg29tydCbZlUzSPNURZranTk4N0UHFbzBk=
       - name: Push devshell to cache
-        env:
-          ATTIC_AUTH_TOKEN: ${{ secrets.ATTIC_SECRET }}
         run: |
-          .ci/attic-auth.sh
-          attic push public $(nix path-info .#devShells.x86_64-linux.${{ matrix.ghc-version }}-full)
+          attic push "$ATTIC_CACHE" $(nix path-info .#devShells.x86_64-linux.${{ matrix.ghc-version }}-full)
 
         # Pushes the binaries to Cachix
       - name: Push devshell to cachix
-        if: github.ref == 'refs/heads/main'
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           # Having the variable be named `CACHIX_AUTH_TOKEN` authenticates cachix
           # https://docs.cachix.org/getting-started#authenticating
-          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_SECRET }}
+          CACHIX_AUTH_TOKEN: ${{ secrets.CACHIX_AUTH_TOKEN }}
         run: |
           nix path-info .#devShells.x86_64-linux.${{ matrix.ghc-version }}-full | cachix push clash-lang
 
